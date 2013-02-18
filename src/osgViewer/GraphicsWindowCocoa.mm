@@ -170,23 +170,35 @@ std::ostream& operator<<(std::ostream& os, const NSRect& rect)
 // these 2 methods converts rects between the different coordinate systems
 // ----------------------------------------------------------------------------------------------------------
 
-static NSRect convertFromQuartzCoordinates(const NSRect& rect)
+static NSRect convertFromQuartzCoordinates(NSRect rect, NSView *view)
 {
     NSRect frame = [[[NSScreen screens] objectAtIndex: 0] frame];
+    if ([view wantsBestResolutionOpenGLSurface])
+       frame = [view convertRectToBacking:frame];
+
     float y = frame.size.height - rect.origin.y - rect.size.height;
+
     NSRect converted = NSMakeRect(rect.origin.x, y, rect.size.width, rect.size.height);
+
+    if ([view wantsBestResolutionOpenGLSurface])
+       converted = [view convertRectFromBacking:converted];
 
     // std::cout << "converting from Quartz " << rect << " to " << converted << " using screen rect " << frame << std::endl;
 
     return converted;
 }
 
-static NSRect convertToQuartzCoordinates(const NSRect& rect)
+static NSRect convertToQuartzCoordinates(NSRect rect, NSView *view)
 {
     NSRect frame = [[[NSScreen screens] objectAtIndex: 0] frame];
 
     float y = frame.size.height - (rect.origin.y + rect.size.height);
+    if ([view wantsBestResolutionOpenGLSurface])
+       frame = [view convertRectToBacking:frame];
+
     NSRect converted = NSMakeRect(rect.origin.x, y, rect.size.width, rect.size.height);
+    if ([view wantsBestResolutionOpenGLSurface])
+       converted = [view convertRectToBacking:converted];
 
     // std::cout << "converting To Quartz   " << rect << " to " << converted << " using screen rect " << frame << std::endl;
 
@@ -371,7 +383,10 @@ static NSRect convertToQuartzCoordinates(const NSRect& rect)
 
 - (NSPoint) getLocalPoint: (NSEvent*)theEvent
 {
-    return  [self convertPoint:[theEvent locationInWindow] fromView:nil];
+    NSPoint result = [self convertPoint:[theEvent locationInWindow] fromView:nil];
+    if ([self wantsBestResolutionOpenGLSurface])
+       result = [self convertPointToBacking:result];
+    return result;
 }
 
 
@@ -1011,12 +1026,11 @@ static NSRect convertToQuartzCoordinates(const NSRect& rect)
     NSRect bounds = [nswin contentRectForFrameRect: [nswin frame] ];
 
     // convert to quartz-coordinate-system
-    bounds = convertToQuartzCoordinates(bounds);
+    bounds = convertToQuartzCoordinates(bounds, _win->getView());
 
     // std::cout << "windowdidmove: " << bounds.origin.x << " " << bounds.origin.y << " " << bounds.size.width << " " << bounds.size.height << std::endl;
 
     _win->adaptResize(bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height);
-    //_win->getEventQueue()->windowResize(bounds.origin.x, bounds.origin.y, bounds.size.width, bounds.size.height, _win->getEventQueue()->getTime());
     _win->requestRedraw();
     _inDidMove = false;
 }
@@ -1050,7 +1064,7 @@ public:
     virtual void getWindowBounds(CGRect& rect)
     {
         NSRect nsrect = [_win->getWindow() frame];
-        nsrect = convertToQuartzCoordinates(nsrect);
+        nsrect = convertToQuartzCoordinates(nsrect, _win->getView());
 
         rect.origin.x = nsrect.origin.x;
         rect.origin.y = nsrect.origin.y;
@@ -1104,6 +1118,8 @@ void GraphicsWindowCocoa::setupNSWindow(NSWindow* win)
 
     [win makeKeyAndOrderFront:nil];
     [win setAcceptsMouseMovedEvents: YES];
+
+    [delegate updateWindowBounds]; // FIXME?
 }
 
 
@@ -1157,7 +1173,7 @@ bool GraphicsWindowCocoa::realizeImplementation()
             return false;
         }
 
-        rect = convertFromQuartzCoordinates(rect);
+        rect = convertFromQuartzCoordinates(rect, NULL);
         [_window setFrameOrigin: rect.origin];
     }
 
@@ -1220,6 +1236,7 @@ bool GraphicsWindowCocoa::realizeImplementation()
 
 
     _view = [[ GraphicsWindowCocoaGLView alloc ] initWithFrame:[ _window frame ] ];
+    [_view setWantsBestResolutionOpenGLSurface:YES];
     [_view setAutoresizingMask:  (NSViewWidthSizable | NSViewHeightSizable) ];
     [_view setGraphicsWindowCocoa: this];
     [_view setOpenGLContext:_context];
@@ -1478,7 +1495,7 @@ bool GraphicsWindowCocoa::setWindowRectangleImplementation(int x, int y, int wid
 
 
     NSRect rect = NSMakeRect(x+screenLeft,y+screenTop,width, height);
-    rect = convertFromQuartzCoordinates(rect);
+    rect = convertFromQuartzCoordinates(rect, getView());
 
     [_window setFrame: [NSWindow frameRectForContentRect: rect styleMask: [_window styleMask]] display: YES];
     [_context update];

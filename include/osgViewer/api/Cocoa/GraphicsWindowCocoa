@@ -44,6 +44,7 @@ class NSView;
 
 namespace osgViewer
 {
+class CocoaWindowAdapter;
 
 class GraphicsWindowCocoa : public osgViewer::GraphicsWindow, public osgViewer::GraphicsHandleCocoa
 {
@@ -168,6 +169,7 @@ class GraphicsWindowCocoa : public osgViewer::GraphicsWindow, public osgViewer::
         
         NSOpenGLContext* getContext() { return _context; }
         GraphicsWindowCocoaWindow* getWindow() { return _window; }
+        GraphicsWindowCocoaGLView* getView() { return _view; }
         NSOpenGLPixelFormat* getPixelFormat() { return _pixelformat; }
                 
         virtual void setSyncToVBlank(bool f);
@@ -206,6 +208,8 @@ class GraphicsWindowCocoa : public osgViewer::GraphicsWindow, public osgViewer::
         NSOpenGLContext*                _context;
         NSOpenGLPixelFormat*            _pixelformat;
         bool                            _updateContext, _multiTouchEnabled;
+
+    friend class CocoaWindowAdapter;
 };
 
 }
