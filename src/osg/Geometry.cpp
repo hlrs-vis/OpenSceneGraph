@@ -93,6 +93,10 @@ Geometry::~Geometry()
         }
     }
     #endif
+
+    // speed up if there are huge amounts of primitives: destroy in reverse creation order
+    for (PrimitiveSetList::reverse_iterator itr = _primitives.rbegin(); itr != _primitives.rend(); ++itr)
+        (*itr)->setBufferObject(NULL);
 }
 
 #define ARRAY_NOT_EMPTY(array) (array!=0 && array->getNumElements()!=0)
