@@ -155,7 +155,8 @@ double FFmpegClocks::videoSynchClock(const AVFrame * const frame, const double t
 
     // Update the video clock to take into account the frame delay
 
-    double frame_delay = time_base * (1 + frame->repeat_pict);
+    double frame_delay = time_base;
+    frame_delay += frame->repeat_pict * (frame_delay * 0.5);
 
     m_video_clock += frame_delay;
 
@@ -178,6 +179,7 @@ double FFmpegClocks::videoRefreshSchedule(const double pts)
     //std::cerr << delay << "  /  ";
 
 
+   // fprintf(stderr, "synced pts %f delay %f m_last_frame_pts %f\n", (float)pts, (float)delay, (float)m_last_frame_pts);
     // If incorrect delay, use previous one
 
     if (delay <= 0.0 || delay >= 1.0)
@@ -191,15 +193,20 @@ double FFmpegClocks::videoRefreshSchedule(const double pts)
     m_last_frame_delay = delay;
     m_last_frame_pts = pts;
 
+
     // Update the delay to synch to the audio stream
 
     // Ideally the frame time should be incremented after the actual delay is computed.
     // But because of the sound latency, it seems better to keep some latency in the video too.
     m_frame_time += delay;
+    if(m_audio_disabled)
+    {
+        m_last_actual_delay = delay;
 
+        return delay;
+    }
     const double audio_time = getAudioTime();
     const double actual_delay = clamp(m_frame_time - audio_time, -0.5*delay, 2.5*delay);
-
     //m_frame_time += delay;
 
 

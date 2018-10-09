@@ -8,7 +8,7 @@
 
 #include <memory>
 
-#define STREAM_TIMEOUT_IN_SECONDS_TO_CONSIDER_IT_DEAD   10
+#define STREAM_TIMEOUT_IN_SECONDS_TO_CONSIDER_IT_DEAD   1000
 
 
 namespace osgFFmpeg {
@@ -50,7 +50,7 @@ FFmpegImageStream::~FFmpegImageStream()
     OSG_INFO<<"Have done quit"<<std::endl;
 
     // release athe audio streams to make sure that the decoder doesn't retain any external
-    // references.
+    // refences.
     getAudioStreams().clear();
 
     // destroy the decoder and associated threads
@@ -223,6 +223,8 @@ void FFmpegImageStream::run()
                 else
                     done = ! handleCommand(cmd);
 
+                if (m_decoder->video_decoder().isPaused())
+                    _status = PAUSED;
                 // Security check to detect (and stop) dead streams
                 if ( _lastUpdateTS > 0. &&
                     osg::Timer::instance()->delta_s(_lastUpdateTS, osg::Timer::instance()->tick()) > STREAM_TIMEOUT_IN_SECONDS_TO_CONSIDER_IT_DEAD )
@@ -264,6 +266,7 @@ void FFmpegImageStream::applyLoopingMode()
 
 bool FFmpegImageStream::handleCommand(const Command cmd)
 {
+
     switch (cmd)
     {
     case CMD_PLAY:
@@ -309,6 +312,7 @@ void FFmpegImageStream::cmdPlay()
         _lastUpdateTS = 0.;
     }
 
+    _lastUpdateTS = osg::Timer::instance()->tick();
     _status = PLAYING;
 }
 

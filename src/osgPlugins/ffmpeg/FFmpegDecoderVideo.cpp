@@ -180,13 +180,11 @@ void FFmpegDecoderVideo::decodeLoop()
             // Publish the frame if we have decoded a complete frame
             if (frame_finished)
             {
-#if LIBAVCODEC_VERSION_INT <= AV_VERSION_INT(57,24,102)
-                //ffmpeg-3.0 and below
                 AVRational timebase;
                 // Find out the frame pts
                 if (m_frame->pts != int64_t(AV_NOPTS_VALUE))
                 {
-                    pts = m_frame->pts;
+                    pts = (m_frame->pts )/1000.0;
                     timebase = m_context->time_base;
                 }
                 else if (packet.packet.dts == int64_t(AV_NOPTS_VALUE) &&
@@ -209,30 +207,13 @@ void FFmpegDecoderVideo::decodeLoop()
 
                 pts *= av_q2d(timebase);
 
-#else
-                //above ffmpeg-3.0
-                // Find out the frame pts
-                if (m_frame->pts != int64_t(AV_NOPTS_VALUE))
-                {
-                    pts = av_q2d(m_stream->time_base) * m_frame->pts;
-                }
-                else if (packet.packet.dts == int64_t(AV_NOPTS_VALUE) &&
-                        m_frame->opaque != 0 &&
-                        *reinterpret_cast<const int64_t*>(m_frame->opaque) != int64_t(AV_NOPTS_VALUE))
-                {
-                    pts = av_q2d(m_stream->time_base) * *reinterpret_cast<const int64_t*>(m_frame->opaque);
-                }
-                else if (packet.packet.dts != int64_t(AV_NOPTS_VALUE))
-                {
-                    pts = av_q2d(m_stream->time_base) * packet.packet.dts;
-                }
-                else
-                {
-                    pts = 0;
-                }
-#endif
-                const double synched_pts = m_clocks.videoSynchClock(m_frame.get(), av_q2d(av_inv_q(m_context->framerate)), pts);
-                const double frame_delay = m_clocks.videoRefreshSchedule(synched_pts);
+
+               // fprintf(stderr, "pts %f\n", (float)pts);
+                const double synched_pts = m_clocks.videoSynchClock(m_frame.get(), av_q2d(timebase), pts);
+                double frame_delay = m_clocks.videoRefreshSchedule(synched_pts);
+               // fprintf(stderr, "frame_delay %f\n", (float)frame_delay);
+
+                frame_delay += m_frame->repeat_pict * (frame_delay * 0.5);
 
                 publishFrame(frame_delay, m_clocks.audioDisabled());
             }
@@ -263,6 +244,10 @@ void FFmpegDecoderVideo::decodeLoop()
             else if (packet.type == FFmpegPacket::PACKET_FLUSH)
             {
                 avcodec_flush_buffers(m_context);
+            }
+            else if (packet.type == FFmpegPacket::PACKET_END_OF_STREAM)
+            {
+                pause(true);
             }
         }
     }
@@ -339,6 +324,7 @@ void FFmpegDecoderVideo::publishFrame(const double delay, bool audio_disabled)
 
     // Assign appropriate parts of the buffer to image planes in m_frame_rgba
     avpicture_fill((AVPicture *) (m_frame_rgba).get(), &(m_buffer_rgba[m_writeBuffer])[0], AV_PIX_FMT_RGB24, width(), height());
+    //av_image_fill_arrays(m_frame_rgba->data, m_frame_rgba->linesize, &(m_buffer_rgba[m_writeBuffer])[0], AV_PIX_FMT_RGB24, width(), height(), 1)
 
     // Convert YUVA420p (i.e. YUV420p plus alpha channel) using our own routine
 
@@ -349,6 +335,8 @@ void FFmpegDecoderVideo::publishFrame(const double delay, bool audio_disabled)
 
     // Wait 'delay' seconds before publishing the picture.
     int i_delay = static_cast<int>(delay * 1000000 + 0.5);
+    //fprintf(stderr, "%d\n", i_delay);
+    //fprintf(stderr, "%f\n", (float)delay);
 
     while (i_delay > 1000)
     {

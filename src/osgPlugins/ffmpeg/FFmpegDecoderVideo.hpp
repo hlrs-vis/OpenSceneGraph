@@ -79,6 +79,7 @@ public:
     bool alphaChannel() const;
     double frameRate() const;
     const uint8_t * image() const;
+    bool isPaused() { return m_paused; };
 
 private:
 
