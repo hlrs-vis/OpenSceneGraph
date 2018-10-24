@@ -23,6 +23,7 @@
 #include <osgDB/FileNameUtils>
 #include <osgDB/ReadFile>
 #include <osg/Texture2D>
+#include <osg/Material>
 
 using namespace std;
 using namespace ply;
@@ -474,6 +475,7 @@ osg::Node* VertexData::readPlyFile( const char* filename, const bool ignoreColor
    // If the result is true means the ply file is successfully read
    if(result)
    {
+        osg::Geode* geode = new osg::Geode;
         // Create geometry node
         osg::Geometry* geom  =  new osg::Geometry;
 
@@ -506,18 +508,55 @@ osg::Node* VertexData::readPlyFile( const char* filename, const bool ignoreColor
         if(_colors.valid())
         {
             geom->setColorArray(_colors.get(), osg::Array::BIND_PER_VERTEX );
+            osg::StateSet *stateset = geode->getOrCreateStateSet();
+            osg::Material *localMaterial = new osg::Material;
+	    localMaterial->setColorMode(osg::Material::AMBIENT_AND_DIFFUSE);
+	    localMaterial->setAmbient(osg::Material::FRONT_AND_BACK, osg::Vec4(0.2f, 0.2f, 0.2f, 1.0));
+	    localMaterial->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4(1.0f, 1.0f, 1.0f, 1.0));
+	    localMaterial->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4(0.4f, 0.4f, 0.4f, 1.0));
+	    localMaterial->setEmission(osg::Material::FRONT_AND_BACK, osg::Vec4(0.0f, 0.0f, 0.0f, 1.0));
+	    localMaterial->setShininess(osg::Material::FRONT_AND_BACK, 16.0f);
+	    stateset->setAttributeAndModes(localMaterial, osg::StateAttribute::ON);
+	    geode->setStateSet(stateset);
         }
         else if(_ambient.valid())
         {
             geom->setColorArray(_ambient.get(), osg::Array::BIND_PER_VERTEX );
+            osg::StateSet *stateset = geode->getOrCreateStateSet();
+            osg::Material *localMaterial = new osg::Material;
+	    localMaterial->setColorMode(osg::Material::AMBIENT);
+	    localMaterial->setAmbient(osg::Material::FRONT_AND_BACK, osg::Vec4(0.2f, 0.2f, 0.2f, 1.0));
+	    localMaterial->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4(1.0f, 1.0f, 1.0f, 1.0));
+	    localMaterial->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4(0.4f, 0.4f, 0.4f, 1.0));
+	    localMaterial->setEmission(osg::Material::FRONT_AND_BACK, osg::Vec4(0.0f, 0.0f, 0.0f, 1.0));
+	    localMaterial->setShininess(osg::Material::FRONT_AND_BACK, 16.0f);
+	    stateset->setAttributeAndModes(localMaterial, osg::StateAttribute::ON);
         }
         else if(_diffuse.valid())
         {
             geom->setColorArray(_diffuse.get(), osg::Array::BIND_PER_VERTEX );
+            osg::StateSet *stateset = geode->getOrCreateStateSet();
+            osg::Material *localMaterial = new osg::Material;
+	    localMaterial->setColorMode(osg::Material::DIFFUSE);
+	    localMaterial->setAmbient(osg::Material::FRONT_AND_BACK, osg::Vec4(0.2f, 0.2f, 0.2f, 1.0));
+	    localMaterial->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4(1.0f, 1.0f, 1.0f, 1.0));
+	    localMaterial->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4(0.4f, 0.4f, 0.4f, 1.0));
+	    localMaterial->setEmission(osg::Material::FRONT_AND_BACK, osg::Vec4(0.0f, 0.0f, 0.0f, 1.0));
+	    localMaterial->setShininess(osg::Material::FRONT_AND_BACK, 16.0f);
+	    stateset->setAttributeAndModes(localMaterial, osg::StateAttribute::ON);
         }
         else if(_specular.valid())
         {
             geom->setColorArray(_specular.get(), osg::Array::BIND_PER_VERTEX );
+            osg::StateSet *stateset = geode->getOrCreateStateSet();
+            osg::Material *localMaterial = new osg::Material;
+	    localMaterial->setColorMode(osg::Material::AMBIENT_AND_DIFFUSE);
+	    localMaterial->setAmbient(osg::Material::FRONT_AND_BACK, osg::Vec4(0.2f, 0.2f, 0.2f, 1.0));
+	    localMaterial->setDiffuse(osg::Material::FRONT_AND_BACK, osg::Vec4(1.0f, 1.0f, 1.0f, 1.0));
+	    localMaterial->setSpecular(osg::Material::FRONT_AND_BACK, osg::Vec4(0.4f, 0.4f, 0.4f, 1.0));
+	    localMaterial->setEmission(osg::Material::FRONT_AND_BACK, osg::Vec4(0.0f, 0.0f, 0.0f, 1.0));
+	    localMaterial->setShininess(osg::Material::FRONT_AND_BACK, 16.0f);
+	    stateset->setAttributeAndModes(localMaterial, osg::StateAttribute::ON);
         }
         else if (_texcoord.valid())
         {
@@ -553,7 +592,6 @@ osg::Node* VertexData::readPlyFile( const char* filename, const bool ignoreColor
             stateset->setTextureAttribute(0, texenv);
         }
 
-        osg::Geode* geode = new osg::Geode;
         geode->addDrawable(geom);
         return geode;
     }

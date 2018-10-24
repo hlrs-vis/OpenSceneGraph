@@ -2681,12 +2681,30 @@ void add_property (PlyFile *plyfile, char **words, int )
   if (equal_strings (words[1], "list")) {       /* is a list */
     prop->count_external = get_prop_type (words[2]);
     prop->external_type = get_prop_type (words[3]);
-    prop->name = strdup (words[4]);
+    if(strcmp(words[4],"normal_x")==0)
+       prop->name = strdup ("nx");
+    if(strcmp(words[4],"normal_y")==0)
+       prop->name = strdup ("ny");
+    if(strcmp(words[4],"normal_z")==0)
+       prop->name = strdup ("nz");
+    else
+    {
+       prop->name = strdup (words[4]);
+    }
     prop->is_list = 1;
   }
   else {                                        /* not a list */
     prop->external_type = get_prop_type (words[1]);
-    prop->name = strdup (words[2]);
+    if(strcmp(words[2],"normal_x")==0)
+       prop->name = strdup ("nx");
+    if(strcmp(words[2],"normal_y")==0)
+       prop->name = strdup ("ny");
+    if(strcmp(words[2],"normal_z")==0)
+       prop->name = strdup ("nz");
+    else
+    {
+       prop->name = strdup (words[2]);
+    }
     prop->is_list = 0;
   }
 
