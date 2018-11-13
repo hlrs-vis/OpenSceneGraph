@@ -27,9 +27,13 @@
 execute_process (COMMAND coin-config --prefix
                  OUTPUT_VARIABLE COIN_PREFIX
                  OUTPUT_STRIP_TRAILING_WHITESPACE)
+execute_process (COMMAND coin-config --includedir
+                 OUTPUT_VARIABLE COIN_INCLUDE_DIR
+                 OUTPUT_STRIP_TRAILING_WHITESPACE)
 
 # try to find Inventor includes (priority paths)
 FIND_PATH(INVENTOR_INCLUDE_DIR Inventor/So.h
+    ${COIN_INCLUDE_DIR}
     ${COIN_PREFIX}/include
     $ENV{COINDIR}/include
     NO_DEFAULT_PATH
