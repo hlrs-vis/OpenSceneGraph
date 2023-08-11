@@ -63,6 +63,7 @@ public:
         supportsOption("noTriStripPolygons","Do not do the default tri stripping of polygons");
         supportsOption("generateFacetNormals","generate facet normals for vertices without normals");
         supportsOption("noReverseFaces","avoid to reverse faces when normals and triangles orientation are reversed");
+        supportsOption("noResizeNonPowerOfTwo","hint that non-power-of-two textures be not resized");
 
         supportsOption("DIFFUSE=<unit>", "Set texture unit for diffuse texture");
         supportsOption("AMBIENT=<unit>", "Set texture unit for ambient texture");
@@ -152,8 +153,6 @@ public:
 
 
 
-protected:
-
      class ObjOptionsStruct {
      public:
         bool rotate;
@@ -162,6 +161,7 @@ protected:
         bool generateFacetNormals;
         bool fixBlackMaterials;
         bool noReverseFaces;
+        bool noResizeNonPowerOfTwo;
         // This is the order in which the materials will be assigned to texture maps, unless
         // otherwise overridden
         typedef std::vector< std::pair<int,obj::Material::Map::TextureMapType> > TextureAllocationMap;
@@ -179,11 +179,14 @@ protected:
             generateFacetNormals = false;
             fixBlackMaterials = true;
             noReverseFaces = false;
+            noResizeNonPowerOfTwo = false;
             precision = std::numeric_limits<double>::digits10 + 2;
             outputTextureFiles = false;
             specularExponent = -1;
         }
     };
+
+protected:
 
     typedef std::map< std::string, osg::ref_ptr<osg::StateSet> > MaterialToStateSetMap;
 
@@ -233,6 +236,7 @@ static void load_material_texture(    obj::Model &model,
                                     obj::Material::Map &map,
                                     osg::StateSet *stateset,
                                     const unsigned int texture_unit,
+                                    ReaderWriterOBJ::ObjOptionsStruct& localOptions,
                                     const osgDB::Options* options)
 {
     std::string filename = map.name;
@@ -271,6 +275,11 @@ static void load_material_texture(    obj::Model &model,
             texture->setWrap(osg::Texture2D::WRAP_S, textureWrapMode);
             texture->setWrap(osg::Texture2D::WRAP_T, textureWrapMode);
             stateset->setTextureAttributeAndModes( texture_unit, texture,osg::StateAttribute::ON );
+
+            if ( localOptions.noResizeNonPowerOfTwo)
+            {
+                texture->setResizeNonPowerOfTwoHint(false);
+            }
 
             if ( map.type == obj::Material::Map::REFLECTION )
             {
@@ -409,7 +418,7 @@ void ReaderWriterOBJ::buildMaterialToStateSetMap(obj::Model& model, MaterialToSt
                         break;
                     }
                 }
-                if(index>=0) load_material_texture( model, material.maps[index], stateset.get(), unit, options );
+                if(index>=0) load_material_texture( model, material.maps[index], stateset.get(), unit, localOptions, options );
             }
         }
         // If the user has set no options, then we load them up in the order contained in the enum. This
@@ -432,7 +441,7 @@ void ReaderWriterOBJ::buildMaterialToStateSetMap(obj::Model& model, MaterialToSt
                 }
                 if(index>=0)
                 {
-                    load_material_texture( model, material.maps[index], stateset.get(), unit, options );
+                    load_material_texture( model, material.maps[index], stateset.get(), unit, localOptions, options );
                     unit++;
                 }
             }
@@ -893,6 +902,10 @@ ReaderWriterOBJ::ObjOptionsStruct ReaderWriterOBJ::parseOptions(const osgDB::Rea
             else if (pre_equals == "noReverseFaces")
             {
                 localOptions.noReverseFaces = true;
+            }
+            else if (pre_equals == "noResizeNonPowerOfTwo")
+            {
+                localOptions.noResizeNonPowerOfTwo = true;
             }
             else if (pre_equals == "OutputTextureFiles")
             {
