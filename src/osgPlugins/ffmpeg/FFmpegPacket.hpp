@@ -42,10 +42,7 @@ namespace osgFFmpeg
         void clear()
         {
             if (packet.data != 0)
-            {
                 av_packet_unref(&packet);
-                //av_free_packet
-            }
 
             release();
         }

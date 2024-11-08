@@ -1,4 +1,3 @@
-
 #ifndef HEADER_GUARD_OSGFFMPEG_FFMPEG_DECODER_VIDEO_H
 #define HEADER_GUARD_OSGFFMPEG_FFMPEG_DECODER_VIDEO_H
 
@@ -15,11 +14,11 @@ namespace osgFFmpeg {
 
 class FramePtr
 {
-    public:
+    public:  
     
         typedef AVFrame T;
     
-        explicit FramePtr() : _ptr(0) {}
+        explicit FramePtr() : _ptr(nullptr) {}
         explicit FramePtr(T* ptr) : _ptr(ptr) {}
         
         ~FramePtr()
@@ -43,14 +42,11 @@ class FramePtr
 
         void cleanup()
         {
-            if (_ptr) av_free(_ptr);
-            _ptr = 0;
+            if (_ptr) av_frame_free(&_ptr);
+            _ptr = nullptr;
         }
         
-        
-
     protected:
-    
         T* _ptr;
 };
 
@@ -79,7 +75,6 @@ public:
     bool alphaChannel() const;
     double frameRate() const;
     const uint8_t * image() const;
-    bool isPaused() { return m_paused; };
 
 private:
 
@@ -88,13 +83,11 @@ private:
     void decodeLoop();
     void findAspectRatio();
     void publishFrame(double delay, bool audio_disabled);
-    double calculateFramePTS(int64_t packet_dts);
     double synchronizeVideo(double pts);
-    void yuva420pToRgba(AVFrame *dst, AVFrame *src, int width, int height);
+    void yuva420pToRgba(AVFrame* dst, AVFrame* src, int width, int height);
 
-    int convert(AVFrame *dst, int dst_pix_fmt, AVFrame *src,
+    int convert(AVFrame* dst, int dst_pix_fmt, AVFrame* src,
                 int src_pix_fmt, int src_width, int src_height);
-
 
     static int getBuffer(AVCodecContext * context, AVFrame * picture, int flags);
     static void freeBuffer(void * opaque, uint8_t *data);
@@ -103,7 +96,9 @@ private:
     FFmpegClocks &          m_clocks;
     AVStream *              m_stream;
     AVCodecContext *        m_context;
-    const AVCodec *         m_codec;
+    const AVCodec*          m_codec;
+    const uint8_t *         m_packet_data;
+    int                     m_bytes_remaining;
     int64_t                 m_packet_pts;
     
     FramePtr                m_frame;
