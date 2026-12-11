@@ -121,6 +121,7 @@ void TangentSpaceGenerator::generate(osg::Geometry *geo, int normal_map_tex_unit
                         unsigned int iN = static_cast<unsigned int>(*pi-2);
                         for (i=0; i<iN; ++i) {
                             compute(pset, vx, nx, tx, 0, j+1, j+2);
+                            ++j;
                         }
                         j += 2;
                     }
@@ -325,6 +326,15 @@ void TangentSpaceGenerator::compute(osg::PrimitiveSet *pset,
         T3.z() += -V.y() / V.x();
         B3.z() += -V.z() / V.x();
     }
+	if (T1.x() == 0.0 && T1.y() == 0.0 && T1.z() == 0.0)
+	{
+		T1.set(1.0, 0.0, 0.0);
+		T2.set(1.0, 0.0, 0.0);
+		T3.set(1.0, 0.0, 0.0);
+		B1.set(0.0, 0.0, 1.0);
+		B2.set(0.0, 0.0, 1.0);
+		B3.set(0.0, 0.0, 1.0);
+	}
 
     osg::Vec3 tempvec;
 
