@@ -11,7 +11,9 @@
 #ifndef HTTP_SERVER_SERVER_HPP
 #define HTTP_SERVER_SERVER_HPP
 
-#include <asio.hpp>
+#include <boost/asio.hpp>
+namespace asio = boost::asio;
+#include <boost/system/error_code.hpp>
 #include <string>
 #include <vector>
 #include <boost/noncopyable.hpp>
@@ -43,7 +45,7 @@ public:
 
 private:
   /// Handle completion of an asynchronous accept operation.
-  void handle_accept(const asio::error_code& e);
+  void handle_accept(const boost::system::error_code& e);
 
   /// The pool of io_service objects used to perform asynchronous operations.
   io_service_pool io_service_pool_;

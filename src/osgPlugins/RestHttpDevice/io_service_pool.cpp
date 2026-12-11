@@ -10,7 +10,9 @@
 
 #include "server.hpp"
 #include <stdexcept>
-#include <boost/bind.hpp>
+#include <thread>
+#include <boost/bind/bind.hpp>
+using namespace boost::placeholders;
 #include <boost/shared_ptr.hpp>
 
 namespace http {
@@ -36,17 +38,16 @@ io_service_pool::io_service_pool(std::size_t pool_size)
 void io_service_pool::run()
 {
   // Create a pool of threads to run all of the io_services.
-  std::vector<boost::shared_ptr<asio::thread> > threads;
+  std::vector<std::thread> threads;
   for (std::size_t i = 0; i < io_services_.size(); ++i)
   {
-    boost::shared_ptr<asio::thread> thread(new asio::thread(
+    threads.push_back(std::thread(
           boost::bind(&asio::io_service::run, io_services_[i])));
-    threads.push_back(thread);
   }
 
   // Wait for all threads in the pool to exit.
   for (std::size_t i = 0; i < threads.size(); ++i)
-    threads[i]->join();
+    threads[i].join();
 }
 
 void io_service_pool::stop()

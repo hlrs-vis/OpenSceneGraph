@@ -13,7 +13,8 @@
 
 #include <string>
 #include <vector>
-#include <asio.hpp>
+#include <boost/asio.hpp>
+namespace asio = boost::asio;
 #include "header.hpp"
 
 namespace http {

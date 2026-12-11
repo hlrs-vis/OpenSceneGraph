@@ -9,7 +9,16 @@
 //
 
 #include "server.hpp"
-#include <boost/bind.hpp>
+#include <boost/bind/bind.hpp>
+using namespace boost::placeholders;
+#include <boost/asio.hpp>
+namespace asio = boost::asio;
+
+#if BOOST_VERSION >= 107000
+#define GET_IO_SERVICE(s) ((asio::io_context&)(s).get_executor().context())
+#else
+#define GET_IO_SERVICE(s) ((s).get_io_service())
+#endif
 
 namespace http {
 namespace server {
@@ -23,7 +32,7 @@ server::server(const std::string& address, const std::string& port,
     request_handler_(doc_root)
 {
   // Open the acceptor with the option to reuse the address (i.e. SO_REUSEADDR).
-  asio::ip::tcp::resolver resolver(acceptor_.get_io_service());
+  asio::ip::tcp::resolver resolver(GET_IO_SERVICE(acceptor_));
   asio::ip::tcp::resolver::query query(address, port);
   asio::ip::tcp::endpoint endpoint = *resolver.resolve(query);
   acceptor_.open(endpoint.protocol());
@@ -32,7 +41,7 @@ server::server(const std::string& address, const std::string& port,
   acceptor_.listen();
   acceptor_.async_accept(new_connection_->socket(),
       boost::bind(&server::handle_accept, this,
-        asio::placeholders::error));
+        _1));
 }
 
 void server::run()
@@ -47,7 +56,7 @@ void server::stop()
   io_service_pool_.stop();
 }
 
-void server::handle_accept(const asio::error_code& e)
+void server::handle_accept(const boost::system::error_code& e)
 {
   if (!e)
   {
@@ -57,7 +66,7 @@ void server::handle_accept(const asio::error_code& e)
           io_service_pool_.get_io_service(), request_handler_));
     acceptor_.async_accept(new_connection_->socket(),
         boost::bind(&server::handle_accept, this,
-          asio::placeholders::error));
+          _1));
   }
   else
   {
