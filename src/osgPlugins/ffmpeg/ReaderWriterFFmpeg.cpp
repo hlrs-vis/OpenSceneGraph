@@ -20,7 +20,7 @@
 #include <osgDB/FileUtils>
 
 
-#if LIBAVCODEC_VERSION_MAJOR >= 53 || \
+#if (LIBAVCODEC_VERSION_MAJOR>=53 && LIBAVCODEC_VERSION_MAJOR<=58) || \
     (LIBAVCODEC_VERSION_MAJOR==52 && LIBAVCODEC_VERSION_MINOR>=30) || \
     (LIBAVCODEC_VERSION_MAJOR==52 && LIBAVCODEC_VERSION_MINOR==20 && LIBAVCODEC_VERSION_MICRO >= 1)
     #define USE_AV_LOCK_MANAGER
@@ -117,8 +117,11 @@ public:
         // enable thread locking
         av_lockmgr_register(&lockMgr);
 #endif
-        // Register all FFmpeg formats/codecs
+
+#if LIBAVCODEC_VERSION_MAJOR<=57
+        // Register all FFmpeg formats/codecs--- not required in FFmpeg 4.0 and later
         av_register_all();
+#endif
 
         avformat_network_init();
     }

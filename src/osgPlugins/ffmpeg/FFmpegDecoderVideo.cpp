@@ -6,6 +6,9 @@
 #include <stdexcept>
 #include <string.h>
 
+#include <libavutil/imgutils.h>
+
+
 namespace osgFFmpeg {
 
 // TODO - add support for using RGB or RGBA pixel format.
@@ -18,8 +21,6 @@ FFmpegDecoderVideo::FFmpegDecoderVideo(PacketQueue & packets, FFmpegClocks & clo
     m_stream(0),
     m_context(0),
     m_codec(0),
-    m_packet_data(0),
-    m_bytes_remaining(0),
     m_packet_pts(AV_NOPTS_VALUE),
     m_writeBuffer(0),
     m_user_data(0),
@@ -61,8 +62,12 @@ FFmpegDecoderVideo::~FFmpegDecoderVideo()
 
 void FFmpegDecoderVideo::open(AVStream * const stream)
 {
+    int linesizes[4];
+
     m_stream = stream;
-    m_context = stream->codec;
+
+    if (avcodec_parameters_to_context(m_context, stream->codecpar) < 0)
+        throw std::runtime_error("avcodec_parameters_to_context() failed inside FFMpegDecoderVideo::open()");
 
     // Trust the video size given at this point
     // (avcodec_open seems to sometimes return a 0x0 size)
@@ -99,11 +104,15 @@ void FFmpegDecoderVideo::open(AVStream * const stream)
 
     // Allocate converted RGB frame
     m_frame_rgba.reset(av_frame_alloc());
-    m_buffer_rgba[0].resize(avpicture_get_size(AV_PIX_FMT_RGB24, width(), height()));
+    m_buffer_rgba[0].resize(av_image_get_buffer_size(AV_PIX_FMT_RGB24, width(), height(), 1));
     m_buffer_rgba[1].resize(m_buffer_rgba[0].size());
 
     // Assign appropriate parts of the buffer to image planes in m_frame_rgba
+#if BCS
     avpicture_fill((AVPicture *) (m_frame_rgba).get(), &(m_buffer_rgba[0])[0], AV_PIX_FMT_RGB24, width(), height());
+#else
+    av_image_fill_arrays(m_frame_rgba.get()->data, linesizes, &(m_buffer_rgba[0])[0], AV_PIX_FMT_RGB24, width(), height(), 1);
+#endif
 
     // Override get_buffer()/release_buffer() from codec context in order to retrieve the PTS of each frame.
     m_context->opaque = this;
@@ -148,107 +157,114 @@ void FFmpegDecoderVideo::run()
 }
 
 
+double FFmpegDecoderVideo::calculateFramePTS(int64_t packet_dts)
+{
+    double pts = 0; 
+#if LIBAVCODEC_VERSION_INT <= AV_VERSION_INT(57,24,102)
+    //ffmpeg-3.0 and below
+    AVRational timebase;
+    // Find out the frame pts
+    if (m_frame->pts != int64_t(AV_NOPTS_VALUE))
+     {
+           pts = m_frame->pts;
+        timebase = m_context->time_base;
+    }
+    else if (packet_dts == int64_t(AV_NOPTS_VALUE) &&
+            m_frame->opaque != 0 &&
+            *reinterpret_cast<const int64_t*>(m_frame->opaque) != int64_t(AV_NOPTS_VALUE))
+    {
+        pts = *reinterpret_cast<const int64_t*>(m_frame->opaque);
+        timebase = m_stream->time_base;
+    }
+    else if (packet_dts != int64_t(AV_NOPTS_VALUE))
+    {
+        pts = packet_dts;
+        timebase = m_stream->time_base;
+    }
+    else
+    {
+        timebase = m_context->time_base;
+    }
+    pts *= av_q2d(timebase);
+#else
+    //above ffmpeg-3.0
+    // Find out the frame pts
+    if (m_frame->pts != int64_t(AV_NOPTS_VALUE))
+    {
+        pts = av_q2d(m_stream->time_base) * m_frame->pts;
+    }
+    else if (packet_dts == int64_t(AV_NOPTS_VALUE) &&
+            m_frame->opaque != 0 &&
+            *reinterpret_cast<const int64_t*>(m_frame->opaque) != int64_t(AV_NOPTS_VALUE))
+    {
+        pts = av_q2d(m_stream->time_base) * *reinterpret_cast<const int64_t*>(m_frame->opaque);
+    }
+    else if (packet_dts != int64_t(AV_NOPTS_VALUE))
+    {
+        pts = av_q2d(m_stream->time_base) * packet_dts;
+    }
+#endif
+    return pts;
+}
+
 
 void FFmpegDecoderVideo::decodeLoop()
 {
+    bool need_more_data = true;
     FFmpegPacket packet;
-    double pts;
 
     while (! m_exit)
     {
-        // Work on the current packet until we have decoded all of it
-
-        while (m_bytes_remaining > 0)
-        {
-            // Save global PTS to be stored in m_frame via getBuffer()
-
-            m_packet_pts = packet.packet.pts;
-
-            // Decode video frame
-
-            int frame_finished = 0;
-
-            // We want to use the entire packet since some codecs will require extra information for decoding
-            const int bytes_decoded = avcodec_decode_video2(m_context, m_frame.get(), &frame_finished, &(packet.packet));
-
-            if (bytes_decoded < 0)
-                throw std::runtime_error("avcodec_decode_video failed()");
-
-            m_bytes_remaining -= bytes_decoded;
-            m_packet_data += bytes_decoded;
-
-            // Publish the frame if we have decoded a complete frame
-            if (frame_finished)
+       if (need_more_data)
+       {
+            bool is_empty = true;
+            packet = m_packets.timedPop(is_empty, 10);
+            if (! is_empty)
             {
-                AVRational timebase;
-                // Find out the frame pts
-                if (m_frame->pts != int64_t(AV_NOPTS_VALUE))
-                {
-                    pts = (m_frame->pts )/1000.0;
-                    timebase = m_context->time_base;
-                }
-                else if (packet.packet.dts == int64_t(AV_NOPTS_VALUE) &&
-                        m_frame->opaque != 0 &&
-                        *reinterpret_cast<const int64_t*>(m_frame->opaque) != int64_t(AV_NOPTS_VALUE))
-                {
-                    pts = *reinterpret_cast<const int64_t*>(m_frame->opaque);
-                    timebase = m_stream->time_base;
-                }
-                else if (packet.packet.dts != int64_t(AV_NOPTS_VALUE))
-                {
-                    pts = packet.packet.dts;
-                    timebase = m_stream->time_base;
-                }
-                else
-                {
-                    pts = 0;
-                    timebase = m_context->time_base;
-                }
+               if (packet.type == FFmpegPacket::PACKET_FLUSH)
+                    avcodec_flush_buffers(m_context);
 
-                pts *= av_q2d(timebase);
+               // Save global PTS to be stored in m_frame via getBuffer()
+                m_packet_pts = packet.packet.pts;
 
+                if (avcodec_send_packet(m_context, &packet.packet) < 0)
+                    throw std::runtime_error("avcodec_send_packet() failed inside FFmpegDecoderVideo::decodeLoop()");
 
-               // fprintf(stderr, "pts %f\n", (float)pts);
-                const double synched_pts = m_clocks.videoSynchClock(m_frame.get(), av_q2d(timebase), pts);
-                double frame_delay = m_clocks.videoRefreshSchedule(synched_pts);
-               // fprintf(stderr, "frame_delay %f\n", (float)frame_delay);
-
-                frame_delay += m_frame->repeat_pict * (frame_delay * 0.5);
-
-                publishFrame(frame_delay, m_clocks.audioDisabled());
             }
         }
+
+       const int decode_status = avcodec_receive_frame(m_context, m_frame.get());
+
+       if (decode_status == 0)
+       {
+            // Completed at least one full frame
+           need_more_data = false;
+
+           const double pts = calculateFramePTS(m_frame.get()->pkt_dts);
+            const double synched_pts = m_clocks.videoSynchClock(m_frame.get(), av_q2d(av_inv_q(m_context->framerate)), pts);
+            const double frame_delay = m_clocks.videoRefreshSchedule(synched_pts);
+
+             publishFrame(frame_delay, m_clocks.audioDisabled());
+        }
+       else if (decode_status == AVERROR(EOF))
+       {
+            // Decoder has reached end of the stream
+           return;
+        }
+       else if (decode_status == AVERROR(EAGAIN))
+       {
+            // Frame not yet complete
+           need_more_data = true;
+
+            if (packet.valid())
+                packet.clear();
+       }
+       else
+            throw std::runtime_error("avcodec_receive_frame() failed inside FFmpegDecoderVideo::decodeLoop()");
 
         while(m_paused && !m_exit)
         {
             microSleep(10000);
-        }
-
-        // Get the next packet
-
-        pts = 0;
-
-        if (packet.valid())
-            packet.clear();
-
-        bool is_empty = true;
-        packet = m_packets.timedPop(is_empty, 10);
-
-        if (! is_empty)
-        {
-            if (packet.type == FFmpegPacket::PACKET_DATA)
-            {
-                m_bytes_remaining = packet.packet.size;
-                m_packet_data = packet.packet.data;
-            }
-            else if (packet.type == FFmpegPacket::PACKET_FLUSH)
-            {
-                avcodec_flush_buffers(m_context);
-            }
-            else if (packet.type == FFmpegPacket::PACKET_END_OF_STREAM)
-            {
-                pause(true);
-            }
         }
     }
 }
@@ -268,7 +284,8 @@ void FFmpegDecoderVideo::findAspectRatio()
     m_pixel_aspect_ratio = ratio;
 }
 
-int FFmpegDecoderVideo::convert(AVPicture *dst, int dst_pix_fmt, AVPicture *src,
+
+int FFmpegDecoderVideo::convert(AVFrame *dst, int dst_pix_fmt, AVFrame *src,
             int src_pix_fmt, int src_width, int src_height)
 {
     osg::Timer_t startTick = osg::Timer::instance()->tick();
@@ -303,6 +320,8 @@ int FFmpegDecoderVideo::convert(AVPicture *dst, int dst_pix_fmt, AVPicture *src,
 
 void FFmpegDecoderVideo::publishFrame(const double delay, bool audio_disabled)
 {
+    int linesizes[4];
+
     // If no publishing function, just ignore the frame
     if (m_publish_func == 0)
         return;
@@ -319,12 +338,12 @@ void FFmpegDecoderVideo::publishFrame(const double delay, bool audio_disabled)
         return;
 #endif
 
-    AVPicture * const src = (AVPicture *) m_frame.get();
-    AVPicture * const dst = (AVPicture *) m_frame_rgba.get();
+    AVFrame * const src = (AVFrame *) m_frame.get();
+    AVFrame * const dst = (AVFrame *) m_frame_rgba.get();
 
     // Assign appropriate parts of the buffer to image planes in m_frame_rgba
-    avpicture_fill((AVPicture *) (m_frame_rgba).get(), &(m_buffer_rgba[m_writeBuffer])[0], AV_PIX_FMT_RGB24, width(), height());
-    //av_image_fill_arrays(m_frame_rgba->data, m_frame_rgba->linesize, &(m_buffer_rgba[m_writeBuffer])[0], AV_PIX_FMT_RGB24, width(), height(), 1)
+    //avpicture_fill((AVPicture *) (m_frame_rgba).get(), &(m_buffer_rgba[m_writeBuffer])[0], AV_PIX_FMT_RGB24, width(), height());
+    av_image_fill_arrays(m_frame_rgba.get()->data, linesizes, &(m_buffer_rgba[m_writeBuffer])[0], AV_PIX_FMT_RGB24, width(), height(), 1);
 
     // Convert YUVA420p (i.e. YUV420p plus alpha channel) using our own routine
 
@@ -358,7 +377,7 @@ void FFmpegDecoderVideo::publishFrame(const double delay, bool audio_disabled)
 
 
 
-void FFmpegDecoderVideo::yuva420pToRgba(AVPicture * const dst, AVPicture * const src, int width, int height)
+void FFmpegDecoderVideo::yuva420pToRgba(AVFrame * const dst, AVFrame * const src, int width, int height)
 {
     convert(dst, AV_PIX_FMT_RGB24, src, m_context->pix_fmt, width, height);
 
